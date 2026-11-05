@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+/* Design tokens (Figma design system). Each becomes a utility, e.g. bg-navy, text-terracotta, font-display. */
+@theme {
+  --color-ink: #0F1820;
+  --color-navy: #1A3242;
+  --color-steel: #24435A;
+  --color-slate: #3E5C70;
+  --color-terracotta: #C16B43;
+  --color-black: #000000;
+  --color-white: #FFFFFF;
+
+  --font-display: "Instrument Serif", ui-serif, Georgia, "Times New Roman", serif;
+  --font-mono: "Fragment Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: var(--font-mono);
+
+  /* Type scale: display is 128px on desktop, fluid down to ~56px on mobile */
+  --text-display: clamp(3.5rem, 10vw, 8rem);
+  --text-display--line-height: 0.95;
+  --text-display--letter-spacing: -0.02em;
+  --text-h1: clamp(2.5rem, 6vw, 4.5rem);
+  --text-h1--line-height: 1;
+  --text-h2: clamp(2rem, 4vw, 3rem);
+  --text-h2--line-height: 1.1;
+  --text-body: 1rem;
+  --text-body--line-height: 1.7;
+  --text-label: 0.75rem;
+  --text-label--line-height: 1.4;
+  --text-label--letter-spacing: 0.08em;
+}
+
+@layer base {
+  html {
+    background: var(--color-white);
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+  }
+  body {
+    @apply text-body antialiased;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 400;
+  }
+  a {
+    color: var(--color-terracotta);
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-block bg-terracotta text-white text-label uppercase px-5 py-3 transition-opacity hover:opacity-85;
+  }
+}
