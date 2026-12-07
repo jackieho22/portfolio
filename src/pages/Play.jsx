@@ -45,12 +45,13 @@ function Receipts() {
   return (
     // Phones/tablets: a column, each receipt tucking under the one above (--rw: width; --ov: overlap, of the
     // width). Phones keep a small inset so a tilted corner never reaches the pour lane.
-    // Desktop: placed exactly as in the Figma frame (all in one grid cell, offset by `at`), in Figma px (--u).
-    <div className="grid [--ov:0.06] [--rw:94%] sm:[--ov:0.18] sm:[--rw:86%]">
+    // Desktop: the Figma frame's zigzag (all in one grid cell, offset by `at`, in Figma px via --u), scaled by
+    // --rs around the stack's center (x = 358 in the column), so the receipts are smaller but overlap the same.
+    <div className="grid [--ov:0.06] [--rw:94%] sm:[--ov:0.18] sm:[--rw:72%] [--rs:0.8]">
       {RECEIPTS.map((r, i) => (
         <div
           key={r.id}
-          className={`relative w-(--rw) ml-[calc((100%-var(--rw))*var(--f))] [--f:0.5] sm:[--f:var(--f-sm)] lg:[grid-area:1/1] lg:mt-[calc(var(--y)*var(--u))] lg:ml-[calc(var(--x)*var(--u))] lg:w-[calc(554*var(--u))] ${
+          className={`relative w-(--rw) ml-[calc((100%-var(--rw))*var(--f))] [--f:0.5] sm:[--f:var(--f-sm)] lg:[grid-area:1/1] lg:mt-[calc(var(--y)*var(--rs)*var(--u))] lg:ml-[calc((358+(var(--x)-358)*var(--rs))*var(--u))] lg:w-[calc(554*var(--rs)*var(--u))] ${
             i ? 'mt-[calc(var(--rw)*var(--ov)*-1)]' : ''
           }`}
           style={{ '--f-sm': 0.25 + r.align * 0.5, '--x': r.at.x, '--y': r.at.y }}
