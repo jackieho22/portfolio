@@ -18,8 +18,3 @@ export function useIntroDone() {
   useEffect(() => onIntroDone(() => setDone(true)), [])
   return done
 }
-
-/** Plays the intro again (for the header's "jackie ho" link); call it before navigating to the home page. */
-export function replayIntro() {
-  return window.__introApi?.replay() ?? false
-}

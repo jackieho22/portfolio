@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { ClearOut } from './FocusMode.jsx'
 import PastryNav from './PastryNav.jsx'
-import { replayIntro } from '../intro/intro.js'
 
 export default function Nav() {
   const header = useRef(null)
@@ -43,8 +42,6 @@ export default function Nav() {
             state={{ toTop: true }}
             className="text-ink"
             aria-label="jackie ho, back to the top of the home page"
-            // The intro plays again, then the home page is revealed from the top. (Not for new-tab clicks.)
-            onClick={(e) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) && replayIntro()}
           >
             jackie ho
           </Link>

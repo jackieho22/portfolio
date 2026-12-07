@@ -1,7 +1,6 @@
 // Intro (a plain script, not part of the app bundle, so it starts while the page is still loading):
 // a full-screen espresso crema surface; a thick milk spiral swirls out from the center and reveals
-// the site underneath. Shown on every load of the home page (refresh included), on the first load of a visit
-// for other pages (sessionStorage), and again whenever "jackie ho" is clicked (replayIntro).
+// the site underneath. Shown only when the site is first opened (once per visit, via sessionStorage).
 //
 // index.html paints a plain crema layer (#intro) before any JS runs, so the page never flashes first, and
 // decides whether to show it at all (html.intro). This takes over that layer: a WebGL shader (2D canvas
@@ -213,26 +212,7 @@ function essentialsLoaded(home) {
   return Promise.all([fonts, page])
 }
 
-let running = false
 let freeze = () => {}
-
-/**
- * Replays the intro over the page, for the header's "jackie ho" link (which then goes to the home page).
- * Call it before navigating. Returns false if it's already playing.
- */
-function replayIntro() {
-  if (running) return false
-  const html = document.documentElement
-  const layer = document.createElement('div')
-  layer.id = 'intro'
-  layer.setAttribute('aria-hidden', 'true')
-  document.body.insertBefore(layer, document.getElementById('root'))
-  html.classList.add('intro')
-  // Coming from another page, the home page mounts a fresh mug: wait for that one to be ready.
-  if (location.pathname !== '/') window.__mugReady = false
-  runIntro({ home: true })
-  return true
-}
 
 function runIntro({ home = location.pathname === '/' } = {}) {
   const html = document.documentElement
@@ -241,7 +221,6 @@ function runIntro({ home = location.pathname === '/' } = {}) {
     layer?.remove()
     return
   }
-  running = true
   const t0 = performance.now()
   const root = document.getElementById('root')
   root?.setAttribute('aria-busy', 'true')
@@ -282,7 +261,6 @@ function runIntro({ home = location.pathname === '/' } = {}) {
     }
     root?.removeAttribute('aria-busy')
     layer.remove()
-    running = false
   }
   const fadeAway = (ms) => {
     layer.style.transition = `opacity ${ms}ms ease`
@@ -370,6 +348,6 @@ function runIntro({ home = location.pathname === '/' } = {}) {
 
 }
 
-window.__introApi = { replay: replayIntro, at: (t) => freeze(t) }
+window.__introApi = { at: (t) => freeze(t) }
 runIntro()
 })()

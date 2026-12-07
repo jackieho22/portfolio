@@ -4,14 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Portfolio</title>
-    <!-- Intro: decided before anything paints. Every load of the home page (incl. refresh); other pages only on
-         the first load of a visit. src/intro/intro.js plays it (and replays it when "jackie ho" is clicked). -->
+    <!-- Intro: decided before anything paints. Only when the site is first opened (once per visit, via
+         sessionStorage); public/intro.js plays it. -->
     <script>
       try {
-        var home = location.pathname === '/'
-        if (home || !sessionStorage.getItem('intro-seen')) document.documentElement.classList.add('intro')
+        var show = !sessionStorage.getItem('intro-seen')
+        if (show) document.documentElement.classList.add('intro')
         sessionStorage.setItem('intro-seen', '1')
-        if (home) {
+        if (show && location.pathname === '/') {
           // Start fetching the home mug now, so it's on screen sooner as the swirl opens.
           var pre = function (href, as) {
             var l = document.createElement('link')
@@ -22,9 +22,7 @@
           pre('/models/mug.glb', 'fetch')
           pre('/images/latte-art1.JPG', 'image')
         }
-      } catch (e) {
-        if (location.pathname === '/') document.documentElement.classList.add('intro')
-      }
+      } catch (e) {}
     </script>
     <style>
       #intro { display: none; }

@@ -143,11 +143,7 @@ export default function Home() {
   // The name in the header links here with { toTop }: glide back to the first screen (same snap feel).
   useEffect(() => {
     if (!location.state?.toTop) return
-    // Under the replayed intro (from "jackie ho"): jump, so the page is already at the top when revealed.
-    if (document.documentElement.classList.contains('intro')) {
-      if (lenis.current) lenis.current.scrollTo(0, { immediate: true, force: true })
-      else window.scrollTo(0, 0)
-    } else if (lenis.current) lenis.current.scrollTo(0, { duration: SNAP.duration, easing: easeOutBack })
+    if (lenis.current) lenis.current.scrollTo(0, { duration: SNAP.duration, easing: easeOutBack })
     else window.scrollTo({ top: 0 })
   }, [location.key, location.state])
 
