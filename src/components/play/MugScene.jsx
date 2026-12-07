@@ -1,11 +1,12 @@
-import { Component, Suspense, useEffect, useMemo } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
+import { Component, Suspense, useEffect } from 'react'
+import { useThree } from '@react-three/fiber'
 import { Environment, useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { COFFEE } from './coffeeColors.js'
-import { prepareModel } from '../three/mugModel.js'
+import { MUG_URL, prepareModel } from '../three/mugModel.js'
+import { SceneView } from '../three/GlobalCanvas.jsx'
 
-const MODEL_URL = '/models/mug.glb'
+const MODEL_URL = MUG_URL
 const TILT = 20 * (Math.PI / 180) // toward the viewer, so the inside of the cup shows
 const FOV = 30
 
@@ -20,10 +21,12 @@ class SilentBoundary extends Component {
 }
 
 // The home page mug, tilted toward the viewer, with a coffee disc that rises from the bottom as it fills
-// and widens to follow the cup's taper (from the pour prototype).
-function useMug() {
-  const { scene } = useGLTF(MODEL_URL)
-  return useMemo(() => {
+// and widens to follow the cup's taper (from the pour prototype). Built once and kept (the warm-up builds
+// and compiles it ahead of the Play page; going back reuses it).
+const built = new WeakMap()
+export function buildPlayMug(scene) {
+  if (built.has(scene)) return built.get(scene)
+  {
     const prepared = prepareModel(scene)
     if (prepared.error) throw new Error(`mug.glb is missing ${prepared.error.missing.join(' and ')}`)
     const { root, disc } = prepared
@@ -102,7 +105,7 @@ function useMug() {
     const tilt = new THREE.Group()
     tilt.rotation.x = TILT
     tilt.add(root)
-    return {
+    const mug = {
       tilt,
       root,
       disc,
@@ -110,7 +113,13 @@ function useMug() {
       rimCenter,
       rimRadius: (discBox.max.x - discBox.min.x) / 2,
     }
-  }, [scene])
+    built.set(scene, mug)
+    return mug
+  }
+}
+function useMug() {
+  const { scene } = useGLTF(MODEL_URL)
+  return buildPlayMug(scene)
 }
 
 function Mug({ apiRef, onReady }) {
@@ -170,10 +179,11 @@ function Mug({ apiRef, onReady }) {
   return <primitive object={mug.tilt} />
 }
 
-/** The mug's own canvas, same lighting as the home page. `visible` = render frames. */
-export default function MugScene({ apiRef, visible, onReady }) {
+/** The mug, drawn into the shared canvas over `trackRef`, same lighting as the home page.
+ *  `visible` = draw frames. `onReady`: its measurements are available. `onShown`: first frames on screen. */
+export default function MugScene({ apiRef, trackRef, visible, onReady, onShown }) {
   return (
-    <Canvas flat frameloop={visible ? 'always' : 'never'} dpr={[1, 2]} camera={{ fov: FOV, near: 0.05, far: 100 }} gl={{ alpha: true, antialias: true }}>
+    <SceneView track={trackRef} visible={visible} onReady={onShown} camera={{ fov: FOV, near: 0.05, far: 100 }}>
       <ambientLight intensity={0.25} />
       <directionalLight position={[2.5, 4, 3]} intensity={1.1} />
       <SilentBoundary>
@@ -181,9 +191,7 @@ export default function MugScene({ apiRef, visible, onReady }) {
           <Environment preset="studio" environmentIntensity={0.8} />
         </Suspense>
       </SilentBoundary>
-      <Suspense fallback={null}>
-        <Mug apiRef={apiRef} onReady={onReady} />
-      </Suspense>
-    </Canvas>
+      <Mug apiRef={apiRef} onReady={onReady} />
+    </SceneView>
   )
 }

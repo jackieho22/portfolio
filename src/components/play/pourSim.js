@@ -19,12 +19,19 @@ const mix = (h1, h2, t) => {
 const STREAM_ALPHA = 0.85 // the stream is translucent: drawn opaque off-screen, then laid down at this alpha
 
 /**
- * els: { stream (canvas), counter, content (right column), mug (draggable element), puddle, shadow }
+ * els: { stream (canvas), back (canvas), counter, content (right column), mug (draggable element), puddle, shadow,
+ *        line, table, carafe }
+ *
+ * The 3D mug draws in the app's shared WebGL canvas, which sits behind the page. So the things that must
+ * appear *behind* the mug (the table line, its shadow, the puddle) are drawn here on `back`, a fixed canvas
+ * behind that one, in page coordinates every frame. Their elements in the page stay (invisible) as the
+ * source of their sizes and positions.
  * getCarafe() / getMug(): the scenes' APIs (null until loaded)
  * on: { landed(), done(), dragHintChange(show), state(name) }
  */
 export function createPour({ els, getCarafe, getMug, reduced, on }) {
   const ctx = els.stream.getContext('2d')
+  const bctx = els.back.getContext('2d')
   // The ribbon's layers (edge -> core) overlap, so they're drawn opaque here and composited once.
   const ribbon = document.createElement('canvas')
   const rctx = ribbon.getContext('2d')
@@ -56,8 +63,8 @@ export function createPour({ els, getCarafe, getMug, reduced, on }) {
 
   function sizeStream() {
     dpr = Math.min(2, window.devicePixelRatio || 1)
-    els.stream.width = ribbon.width = window.innerWidth * dpr
-    els.stream.height = ribbon.height = window.innerHeight * dpr
+    els.stream.width = ribbon.width = els.back.width = window.innerWidth * dpr
+    els.stream.height = ribbon.height = els.back.height = window.innerHeight * dpr
   }
 
   function layout() {
@@ -74,7 +81,6 @@ export function createPour({ els, getCarafe, getMug, reduced, on }) {
     const streamX = at45.x + (desk ? carafeW * 0.0557 : clamp(window.innerWidth * 0.012, 6, 20))
     const table = els.table.offsetTop
     L = { kRect, streamX, streamXLocal: streamX - kRect.left, table, tableY: kRect.top + table, ws: desk ? carafeW / 310 : 1 }
-    els.puddle.style.left = `${L.streamXLocal}px`
 
     const mug = getMug()
     if (mug) {
@@ -97,7 +103,6 @@ export function createPour({ els, getCarafe, getMug, reduced, on }) {
 
   function placeMug() {
     els.mug.style.transform = `translateX(${mugX}px)`
-    if (L?.openX !== undefined) els.shadow.style.left = `${mugX + L.openX}px`
   }
 
   const aligned = () => L?.openX !== undefined && Math.abs(mugX + L.openX - L.streamXLocal) < L.rimPx * 0.55
@@ -160,6 +165,63 @@ export function createPour({ els, getCarafe, getMug, reduced, on }) {
     if (reduced) return base
     const amp = 2.6 * clamp(dy / 220, 0, 1) * clamp((endY - y) / 160, 0, 1)
     return base + Math.sin(y * 0.012 - t * 5.5) * amp
+  }
+
+  // Behind the 3D: the table line (full window width), the mug's soft shadow and the puddle.
+  function drawBack(ps) {
+    const w = window.innerWidth
+    const h = window.innerHeight
+    bctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    bctx.clearRect(0, 0, w, h)
+    if (!L) return
+    const vt = window.scrollY
+    const k = L.kRect
+    const lineY = k.top + els.line.offsetTop - vt
+    if (lineY < -200 || lineY > h + 200) return
+    bctx.fillStyle = '#4A4A4A'
+    bctx.fillRect(0, lineY, w, 1.5)
+    const ellipse = (cx, cy, rx, ry, paint) => {
+      bctx.save()
+      bctx.translate(cx, cy)
+      bctx.scale(rx, ry)
+      paint()
+      bctx.restore()
+    }
+    // shadow under the mug
+    if (L.openX !== undefined) {
+      const sw = els.shadow.offsetWidth / 2
+      const sh = els.shadow.offsetHeight / 2
+      ellipse(k.left + mugX + L.openX, k.top + els.shadow.offsetTop + sh - vt, sw, sh, () => {
+        const g = bctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+        g.addColorStop(0, 'rgba(40, 20, 10, 0.26)')
+        g.addColorStop(1, 'rgba(40, 20, 10, 0)')
+        bctx.fillStyle = g
+        bctx.beginPath()
+        bctx.arc(0, 0, 1, 0, Math.PI * 2)
+        bctx.fill()
+      })
+    }
+    // the puddle: a thin translucent spread, lighter at the edge, with a soft gloss
+    if (ps > 0) {
+      const pw = (els.puddle.offsetWidth / 2) * ps
+      const ph = (els.puddle.offsetHeight / 2) * ps
+      ellipse(k.left + L.streamXLocal, k.top + els.puddle.offsetTop + els.puddle.offsetHeight / 2 - vt, pw, ph, () => {
+        const g = bctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+        g.addColorStop(0, rgba(COFFEE.body, 0.72))
+        g.addColorStop(0.45, rgba(COFFEE.body, 0.66))
+        g.addColorStop(0.78, rgba(COFFEE.thin, 0.6))
+        g.addColorStop(1, rgba(COFFEE.thin, 0))
+        bctx.fillStyle = g
+        bctx.beginPath()
+        bctx.arc(0, 0, 1, 0, Math.PI * 2)
+        bctx.fill()
+        const hl = bctx.createRadialGradient(-0.16, -0.24, 0, -0.16, -0.24, 0.34)
+        hl.addColorStop(0, rgba(COFFEE.highlight, 0.4))
+        hl.addColorStop(1, rgba(COFFEE.highlight, 0))
+        bctx.fillStyle = hl
+        bctx.fill()
+      })
+    }
   }
 
   function draw(sxp, syp, startY, endY, t) {
@@ -337,7 +399,7 @@ export function createPour({ els, getCarafe, getMug, reduced, on }) {
       if (topY >= endY - 0.5) stopped = true
     }
     const ps = puddleS > 0 ? 0.25 + 0.75 * puddleS : 0
-    els.puddle.style.transform = `translateX(-50%) scale(${ps})`
+    drawBack(ps)
 
     // splash drops
     const flowing = state === 'missed' || state === 'filling' || (state === 'done' && !stopped)

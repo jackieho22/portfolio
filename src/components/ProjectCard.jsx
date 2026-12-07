@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { motion, useReducedMotion } from 'motion/react'
 import { useIntroDone } from '../intro/intro.js'
+import { prefetchRoute } from '../routes.js'
 
 // Hover feel. Screens: calm, near-critically damped (ζ ≈ 0.9, no visible overshoot). Pills: bouncy.
 const SCREEN_SCALE = 1.13
@@ -248,9 +249,16 @@ export default function ProjectCard({ project: base, variant = 'full' }) {
     : {
         to: link,
         'aria-label': `${title}: ${description}`,
-        onPointerEnter: (e) => e.pointerType !== 'touch' && setHovered(true),
+        onPointerEnter: (e) => {
+          prefetchRoute(link) // the case study's code starts loading before the click
+          if (e.pointerType !== 'touch') setHovered(true)
+        },
+        onTouchStart: () => prefetchRoute(link),
         onPointerLeave: () => setHovered(false),
-        onFocus: (e) => setFocused(e.currentTarget.matches(':focus-visible')),
+        onFocus: (e) => {
+          prefetchRoute(link)
+          setFocused(e.currentTarget.matches(':focus-visible'))
+        },
         onBlur: () => setFocused(false),
       }
   return (
@@ -304,7 +312,7 @@ export default function ProjectCard({ project: base, variant = 'full' }) {
 
         {/* 3. Screens */}
         {screens.map((screen) => (
-          <Screen key={screen.key} screen={screen} active={active} playing={playing} preload={!introDone ? 'none' : near ? 'auto' : 'metadata'} reduced={reduced} />
+          <Screen key={screen.key} screen={screen} active={active} playing={playing} preload={introDone && near ? 'auto' : 'none'} reduced={reduced} />
         ))}
 
         {/* 4. Glass description panel */}

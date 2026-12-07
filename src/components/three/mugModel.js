@@ -1,6 +1,8 @@
 // Pure three.js prep for mug.glb: find the parts, fix orientation, generate disc UVs, normalize size.
 import * as THREE from 'three'
 
+// Made by scripts/optimize-models.mjs from mug.glb (texture 1024 WebP, meshopt-compressed); mug.glb is kept.
+export const MUG_URL = '/models/mug.opt.glb'
 export const TARGET_SIZE = 2.4 // largest model dimension after normalizing, in world units
 export const HOVER_TILT = THREE.MathUtils.degToRad(25)
 

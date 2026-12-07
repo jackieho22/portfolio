@@ -1,6 +1,6 @@
 import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, Environment, Html, useGLTF } from '@react-three/drei'
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react'
 import * as THREE from 'three'
@@ -8,9 +8,10 @@ import { FOCUS } from '../FocusMode.jsx'
 import { SURFACE_SIZE, createMilkPainter, loadSquarePhoto, paintCrema } from './latteSurface.js'
 import { createLatteFluid, createPourController } from './latteFluid.js'
 import MilkStream from './MilkStream.jsx'
-import { CAM_DISTANCE, FOV, HOVER_TILT, mugPose, prepareModel } from './mugModel.js'
+import { CAM_DISTANCE, FOV, HOVER_TILT, MUG_URL, mugPose, prepareModel } from './mugModel.js'
+import { SceneView, useGlobalCanvas } from './GlobalCanvas.jsx'
 
-const MODEL_URL = '/models/mug.glb'
+const MODEL_URL = MUG_URL
 const PHOTO_URL = '/images/latte-art1.JPG' // exact case: production hosts are case-sensitive
 // Just the coffee, inside the cup's rim: center (fractions of width/height) and side (fraction of width).
 // Measured on latte-art1.JPG; re-measure if the photo changes.
@@ -29,6 +30,39 @@ const FALLBACK_BRUSH = 26 // stamp-brush radius (px on the 1024 canvas) when the
 const SHADOW_OPACITY = 0.4
 
 const { damp } = THREE.MathUtils
+
+// Kept for the whole visit, so coming back to the home page doesn't rebuild or reload anything:
+// the prepared model, the drawing surface, the latte photo texture and the GPU fluid.
+const preparedModels = new WeakMap()
+const getModel = (scene) => {
+  if (!preparedModels.has(scene)) preparedModels.set(scene, prepareModel(scene))
+  return preparedModels.get(scene)
+}
+let surfaceCache = null
+function getSurface() {
+  if (surfaceCache) return surfaceCache
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = SURFACE_SIZE
+  paintCrema(canvas.getContext('2d'))
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  surfaceCache = { canvas, texture, painter: createMilkPainter(canvas) }
+  return surfaceCache
+}
+let photoPromise = null
+function getPhotoTexture() {
+  photoPromise ??= loadSquarePhoto(PHOTO_URL, { crop: PHOTO_CROP }).then((canvas) => {
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.colorSpace = THREE.SRGBColorSpace
+    return texture
+  })
+  return photoPromise
+}
+const fluids = new WeakMap() // per renderer; null = no half-float render targets (stamp brush instead)
+function getFluid(gl, surface) {
+  if (!fluids.has(gl)) fluids.set(gl, createLatteFluid(gl, { cremaTexture: surface.texture, mobile: isSmallDevice() }))
+  return fluids.get(gl)
+}
 
 class SilentBoundary extends Component {
   state = { failed: false }
@@ -375,14 +409,13 @@ const isSmallDevice = () =>
 
 function MugScene({ slotRef, progress, interactive, painting, showDrawing, tilt, reducedMotion, pointer, photoTexture, surface, fluidRef, streamRef, dirtyRef, onHoverChange, onActivate, onStroke }) {
   const { scene } = useGLTF(MODEL_URL)
-  const model = useMemo(() => prepareModel(scene), [scene])
+  const model = getModel(scene)
   const gl = useThree((s) => s.gl)
   // GPU latte fluid; null when half-float render targets aren't supported (stamp brush instead).
-  const fluid = useMemo(() => createLatteFluid(gl, { cremaTexture: surface.texture, mobile: isSmallDevice() }), [gl, surface])
+  const fluid = getFluid(gl, surface)
   useEffect(() => {
     fluidRef.current = fluid
     return () => {
-      fluid?.dispose()
       fluidRef.current = null
     }
   }, [fluid, fluidRef])
@@ -529,16 +562,19 @@ export default function LatteMug({ className = 'aspect-square w-full', onDrawing
   const toolbar = useRef(null)
   const run = useRef(0) // bumps on every enter/leave so a stale sequence can't finish late
   const progress = useMotionValue(0) // 0 = headline, 1 = drawing view
-  const canvasOpacity = useMotionValue(1) // only used for the reduced-motion crossfade
-
-  const surface = useMemo(() => {
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = SURFACE_SIZE
-    paintCrema(canvas.getContext('2d'))
-    const texture = new THREE.CanvasTexture(canvas)
-    texture.colorSpace = THREE.SRGBColorSpace
-    return { canvas, texture, painter: createMilkPainter(canvas) }
+  const canvasOpacity = useGlobalCanvas().opacity // the shared canvas; only used for the reduced-motion crossfade
+  useEffect(() => () => canvasOpacity.set(1), [canvasOpacity])
+  const stage = useRef(null) // fixed, full-viewport: the area the mug's 3D view covers
+  // Draw only while the mug can be seen: its headline spot is near the screen, or it's in drawing mode.
+  const [slotNear, setSlotNear] = useState(true)
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => setSlotNear(e.isIntersecting), { rootMargin: '25% 0px' })
+    io.observe(slot.current)
+    return () => io.disconnect()
   }, [])
+  const [shown, setShown] = useState(false) // the mug has drawn its first frames (it fades in)
+
+  const surface = getSurface()
 
   const tipX = useMotionValue(0)
   const tipY = useMotionValue(0)
@@ -571,20 +607,13 @@ export default function LatteMug({ className = 'aspect-square w-full', onDrawing
 
   useEffect(() => {
     let cancelled = false
-    loadSquarePhoto(PHOTO_URL, { crop: PHOTO_CROP })
-      .then((canvas) => {
-        if (cancelled) return
-        const texture = new THREE.CanvasTexture(canvas)
-        texture.colorSpace = THREE.SRGBColorSpace
-        setPhotoTexture(texture)
-      })
+    getPhotoTexture()
+      .then((texture) => !cancelled && setPhotoTexture(texture))
       .catch(() => console.warn(`Latte photo not found at ${PHOTO_URL}; showing the blank coffee surface instead.`))
     return () => {
       cancelled = true
     }
   }, [])
-
-  useEffect(() => () => photoTexture?.dispose(), [photoTexture])
 
   // Runs the mug between headline (0) and drawing view (1). Reduced motion: a quick crossfade instead.
   const moveMug = (to) =>
@@ -675,21 +704,28 @@ export default function LatteMug({ className = 'aspect-square w-full', onDrawing
         }}
         onFocus={(e) => setFocusTilt(!drawing && e.currentTarget.matches(':focus-visible'))}
         onBlur={() => setFocusTilt(false)}
-        className={`rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-terracotta ${className}`}
-      />
+        className={`relative rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-terracotta ${className}`}
+      >
+        {/* Covers the mug's spot until it has drawn, then fades away (~300ms), so it fades in rather than pops. */}
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 bg-white transition-opacity duration-300 motion-reduce:transition-none ${shown ? 'opacity-0' : 'opacity-100'}`}
+        />
+      </div>
 
       {createPortal(
-        // Fixed, full-viewport, behind the page (negative z-index), never resized by the transition.
-        // h-lvh: the largest viewport height, so mobile toolbars showing/hiding don't resize it either.
-        <motion.div className="pointer-events-none fixed left-0 top-0 -z-10 h-lvh w-full" style={{ opacity: canvasOpacity }}>
-          <Canvas
-            flat
-            dpr={[1, 2]}
-            eventSource={document.body}
-            eventPrefix="client"
-            camera={{ fov: FOV, near: 0.1, far: 100, position: [0, 0, CAM_DISTANCE] }}
-            gl={{ alpha: true, antialias: true }}
-          >
+        // The area the mug's view fills in the shared canvas: fixed, full-viewport, never resized by the
+        // transition (the mug flies to the middle of the screen in drawing mode). h-lvh: the largest viewport
+        // height, so mobile toolbars showing/hiding don't resize it either.
+        <div ref={stage} aria-hidden="true" className="pointer-events-none fixed left-0 top-0 -z-10 h-lvh w-full" />,
+        document.body,
+      )}
+      <SceneView
+        track={stage}
+        visible={slotNear || drawing}
+        onReady={() => setShown(true)}
+        camera={{ fov: FOV, near: 0.1, far: 100, position: [0, 0, CAM_DISTANCE] }}
+      >
             <ScrollTick scrollRef={scrollRef} />
             <ambientLight intensity={0.25} />
             <directionalLight position={[2.5, 4, 3]} intensity={1.1} />
@@ -719,10 +755,7 @@ export default function LatteMug({ className = 'aspect-square w-full', onDrawing
                 />
               </Suspense>
             </SilentBoundary>
-          </Canvas>
-        </motion.div>,
-        document.body,
-      )}
+      </SceneView>
 
       <p className="sr-only" aria-live="polite">
         {drawing ? 'Drawing mode. Press and hold on the coffee to pour milk, and move to shape it. Hold Shift, or use two fingers, to cut through the design. Press Escape to return.' : ''}

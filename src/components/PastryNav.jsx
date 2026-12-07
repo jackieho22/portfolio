@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
+import { prefetchRoute } from '../routes.js'
 import { motion, useReducedMotion } from 'motion/react'
 import { ClearOut } from './FocusMode.jsx'
 import { useNavSelection } from './NavSelection.jsx'
@@ -97,6 +98,10 @@ export default function PastryNav() {
                   to={item.to}
                   aria-label={item.ariaLabel}
                   aria-current={isSelected ? (item.key === 'work' ? 'location' : 'page') : undefined}
+                  // Start loading the page (and the Play page's 3D) as soon as it's pointed at.
+                  onPointerEnter={() => prefetchRoute(item.to)}
+                  onFocus={() => prefetchRoute(item.to)}
+                  onTouchStart={() => prefetchRoute(item.to)}
                   className="group flex flex-col items-center rounded-xl outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-terracotta"
                 >
                   <span

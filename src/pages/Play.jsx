@@ -1,18 +1,22 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useReducedMotion } from 'motion/react'
 import PageTransition from '../components/PageTransition.jsx'
-import { COFFEE, rgba } from '../components/play/coffeeColors.js'
 import { createPour } from '../components/play/pourSim.js'
 import Receipt from '../components/play/Receipt.jsx'
 import { RECEIPTS } from '../data/receipts.js'
 
-// A thin spread of pour-over on the table: translucent, lighter amber toward the edge, a soft gloss.
-const PUDDLE = `radial-gradient(ellipse 34% 30% at 42% 38%, ${rgba(COFFEE.highlight, 0.4)}, ${rgba(COFFEE.highlight, 0)}), radial-gradient(closest-side, ${rgba(COFFEE.body, 0.72)} 0%, ${rgba(COFFEE.body, 0.66)} 45%, ${rgba(COFFEE.thin, 0.6)} 78%, ${rgba(COFFEE.thin, 0)} 100%)`
+// The 3D scenes draw into the app's shared canvas (see GlobalCanvas.jsx), only while they're on screen.
+import CarafeScene from '../components/play/CarafeScene.jsx'
+import MugScene from '../components/play/MugScene.jsx'
 
-// The 3D scenes load on demand and only render frames while they're on screen.
-const CarafeScene = lazy(() => import('../components/play/CarafeScene.jsx'))
-const MugScene = lazy(() => import('../components/play/MugScene.jsx'))
+// Covers a 3D spot until its model has drawn, then fades (~300ms), so models fade in instead of popping.
+const FadeCover = ({ shown }) => (
+  <span
+    aria-hidden="true"
+    className={`pointer-events-none absolute inset-0 bg-white transition-opacity duration-300 motion-reduce:transition-none ${shown ? 'opacity-0' : 'opacity-100'}`}
+  />
+)
 
 // Tilt scale by screen size: Figma's tilts on desktop, gentler on tablet (~±3°) and phones (~±2°).
 function useTiltScale() {
@@ -69,6 +73,10 @@ export default function Play() {
   const puddle = useRef(null)
   const shadow = useRef(null)
   const tableMark = useRef(null)
+  const tableLine = useRef(null)
+  const back = useRef(null)
+  const [carafeShown, setCarafeShown] = useState(false)
+  const [mugShown, setMugShown] = useState(false)
   const stream = useRef(null)
   const pour = useRef(null)
   const [carafeVisible, setCarafeVisible] = useState(true)
@@ -95,7 +103,7 @@ export default function Play() {
 
   useEffect(() => {
     const sim = createPour({
-      els: { stream: stream.current, counter: counter.current, content: content.current, mug: mugEl.current, puddle: puddle.current, shadow: shadow.current, table: tableMark.current, carafe: carafeWrap.current },
+      els: { stream: stream.current, counter: counter.current, content: content.current, mug: mugEl.current, puddle: puddle.current, shadow: shadow.current, table: tableMark.current, carafe: carafeWrap.current, line: tableLine.current, back: back.current },
       getCarafe: () => carafeApi.current,
       getMug: () => mugApi.current,
       reduced,
@@ -134,10 +142,9 @@ export default function Play() {
       <div className="page-container grid grid-cols-[minmax(0,25%)_minmax(0,1fr)] gap-x-[clamp(0.75rem,3vw,3.5rem)] pt-[clamp(1rem,3vw,2.5rem)] lg:grid-cols-[calc(624*var(--u))_minmax(0,1fr)] lg:gap-x-0 lg:pt-0 lg:pr-[calc(70*var(--u))] lg:pl-0">
         {/* Left lane: the carafe, and the stream's path for the whole page. */}
         <aside aria-label="A glass carafe of coffee that pours as you scroll">
-          <div ref={carafeWrap} className="aspect-[310/300] w-full max-w-[19.375rem] lg:mt-[calc(101*var(--u))] lg:ml-[calc(180*var(--u))] lg:w-[calc(310*var(--u))] lg:max-w-none">
-            <Suspense fallback={null}>
-              <CarafeScene apiRef={carafeApi} wrapRef={carafeWrap} visible={carafeVisible} />
-            </Suspense>
+          <div ref={carafeWrap} className="relative aspect-[310/300] w-full max-w-[19.375rem] lg:mt-[calc(101*var(--u))] lg:ml-[calc(180*var(--u))] lg:w-[calc(310*var(--u))] lg:max-w-none">
+            <CarafeScene apiRef={carafeApi} wrapRef={carafeWrap} visible={carafeVisible} onShown={() => setCarafeShown(true)} />
+            <FadeCover shown={carafeShown} />
           </div>
         </aside>
 
@@ -163,19 +170,18 @@ export default function Play() {
         className="page-container relative h-[calc(var(--table)+9rem)] touch-pan-y [--table:400px] lg:h-[calc(var(--table)+144*var(--u))] lg:px-[calc(70*var(--u))] lg:[--table:calc(400*var(--u))]"
       >
         <div ref={tableMark} aria-hidden="true" className="absolute top-(--table)" />
-        {/* The table's back edge: just above the mug's shadow, so the shadow lies on the table below it. */}
-        {/* Spans the whole window, also past the centered content on very wide screens. */}
-        <div aria-hidden="true" className="absolute left-1/2 w-screen -translate-x-1/2 top-[calc(var(--table)-11px)] border-t-[1.5px] border-[#4A4A4A] lg:top-[calc(var(--table)-11*var(--u))]" />
+        {/* The table's back edge (just above the mug's shadow), the puddle and the shadow: these elements only
+            give the sizes and positions; the pour draws them on a canvas behind the 3D mug (see pourSim.js). */}
+        <div ref={tableLine} aria-hidden="true" className="invisible absolute left-1/2 w-screen -translate-x-1/2 top-[calc(var(--table)-11px)] border-t-[1.5px] border-[#4A4A4A] lg:top-[calc(var(--table)-11*var(--u))]" />
         <div
           ref={puddle}
           aria-hidden="true"
-          className="absolute top-[calc(var(--table)-14px)] h-[30px] w-[clamp(7rem,13vw,11rem)] rounded-[50%] lg:top-[calc(var(--table)-14*var(--u))] lg:h-[calc(30*var(--u))] lg:w-[calc(176*var(--u))]"
-          style={{ transform: 'translateX(-50%) scale(0)', background: PUDDLE }}
+          className="invisible absolute top-[calc(var(--table)-14px)] h-[30px] w-[clamp(7rem,13vw,11rem)] lg:top-[calc(var(--table)-14*var(--u))] lg:h-[calc(30*var(--u))] lg:w-[calc(176*var(--u))]"
         />
         <div
           ref={shadow}
           aria-hidden="true"
-          className="pointer-events-none absolute top-[calc(var(--table)-8px)] h-[32px] w-[clamp(12rem,20vw,18.5rem)] -translate-x-1/2 lg:top-[calc(var(--table)-8*var(--u))] lg:h-[calc(32*var(--u))] lg:w-[calc(288*var(--u))] rounded-[50%] bg-[radial-gradient(closest-side,rgba(40,20,10,.26),rgba(40,20,10,0))]"
+          className="invisible pointer-events-none absolute top-[calc(var(--table)-8px)] h-[32px] w-[clamp(12rem,20vw,18.5rem)] lg:top-[calc(var(--table)-8*var(--u))] lg:h-[calc(32*var(--u))] lg:w-[calc(288*var(--u))]"
         />
         <div
           ref={mugEl}
@@ -184,11 +190,8 @@ export default function Play() {
           className="group absolute left-0 top-0 z-[2] aspect-[6/5] w-[min(29rem,78vw)] select-none lg:w-[calc(464*var(--u))] outline-none data-[can-drag=true]:cursor-grab data-[dragging=true]:cursor-grabbing focus-visible:rounded-xl focus-visible:ring-2 focus-visible:ring-terracotta"
           style={{ touchAction: 'pan-y' }}
         >
-          {mugNear && (
-            <Suspense fallback={null}>
-              <MugScene apiRef={mugApi} visible={mugVisible} onReady={onMugReady} />
-            </Suspense>
-          )}
+          {mugNear && <MugScene apiRef={mugApi} trackRef={mugEl} visible={mugVisible} onReady={onMugReady} onShown={() => setMugShown(true)} />}
+          <FadeCover shown={mugShown} />
           <span
             aria-hidden="true"
             className={`pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-label lowercase text-slate transition-opacity duration-500 motion-reduce:transition-none ${
@@ -223,6 +226,8 @@ export default function Play() {
       {/* The stream: fixed to the viewport, drawn in page coordinates by the pour. (On <body>, so the page's
           entry animation, a transform, can't break position: fixed.) */}
       {createPortal(<canvas ref={stream} aria-hidden="true" className="pointer-events-none fixed inset-0 z-20 h-full w-full" />, document.body)}
+      {/* Behind the shared 3D canvas (-z-10): the table line, the mug's shadow and the puddle. */}
+      {createPortal(<canvas ref={back} aria-hidden="true" className="pointer-events-none fixed inset-0 -z-20 h-full w-full" />, document.body)}
     </PageTransition>
   )
 }

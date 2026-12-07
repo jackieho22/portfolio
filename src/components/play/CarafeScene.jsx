@@ -1,13 +1,14 @@
-import { useEffect, useMemo } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
+import { useEffect } from 'react'
+import { useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
+import { SceneView } from '../three/GlobalCanvas.jsx'
 import * as THREE from 'three'
 import { CARAFE_FLOOR, CARAFE_PROFILE } from './carafeProfile.js'
 import { COFFEE } from './coffeeColors.js'
 
-// Simplified from the original carafe.glb export (13M → 100k vertices, same shape and nodes). The 379 MB
-// original is kept outside the repo, in ../portfolio-originals/public/models/.
-export const CARAFE_URL = '/models/carafe-web.glb'
+// Made by scripts/optimize-models.mjs from the original 379 MB export (6.9M → 40k triangles, meshopt-
+// compressed, same shape and nodes). The original is kept outside the repo, in ../portfolio-originals/.
+export const CARAFE_URL = '/models/carafe.opt.glb'
 const DEG = Math.PI / 180
 const HEIGHT = 1.76 // carafe height in scene units
 const MAX_TILT = 95 // degrees: the framing fits every tilt up to this
@@ -95,8 +96,10 @@ function makeCoffeeMaterial(level, surface) {
   })
 }
 
-// A small studio environment for reflections on the coffee (from the prototype).
-function studioEnvironment(renderer) {
+// A small studio environment for reflections on the coffee (from the prototype). One per renderer, kept.
+const envCache = new WeakMap()
+export function studioEnvironment(renderer) {
+  if (envCache.has(renderer)) return envCache.get(renderer)
   const env = new THREE.Scene()
   env.add(new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), new THREE.MeshBasicMaterial({ color: 0x8a7670, side: THREE.BackSide })))
   const panel = (w, h, p, i) => {
@@ -111,14 +114,17 @@ function studioEnvironment(renderer) {
   const pm = new THREE.PMREMGenerator(renderer)
   const tex = pm.fromScene(env, 0.04).texture
   pm.dispose()
+  envCache.set(renderer, tex)
   return tex
 }
 
 // Builds pivot (tilts) > body > model (the GLB, turned so the spout points right) and the coffee inside,
 // clipped by a world-space horizontal plane so its surface stays level as the carafe tilts.
-function useCarafe() {
-  const { scene } = useGLTF(CARAFE_URL)
-  return useMemo(() => {
+// Built once and kept (the warm-up builds and compiles it ahead of the Play page; going back reuses it).
+const built = new WeakMap()
+export function buildCarafe(scene) {
+  if (built.has(scene)) return built.get(scene)
+  {
     const root = scene.clone(true)
     const mesh = root.getObjectByName('carafe')
     const spout = root.getObjectByName('spout')
@@ -153,12 +159,15 @@ function useCarafe() {
     body.add(model)
     const pivot = new THREE.Group()
     pivot.add(body)
-    return { pivot, mesh, spout, level }
-  }, [scene])
+    const carafe = { pivot, mesh, spout, level }
+    built.set(scene, carafe)
+    return carafe
+  }
 }
 
 function Carafe({ apiRef, wrapRef }) {
-  const { pivot, mesh, spout, level } = useCarafe()
+  const { scene: gltf } = useGLTF(CARAFE_URL)
+  const { pivot, mesh, spout, level } = buildCarafe(gltf)
   const camera = useThree((s) => s.camera)
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
@@ -166,9 +175,7 @@ function Carafe({ apiRef, wrapRef }) {
 
   useEffect(() => {
     gl.localClippingEnabled = true
-    const env = studioEnvironment(gl)
-    scene.environment = env
-    return () => env.dispose()
+    scene.environment = studioEnvironment(gl)
   }, [gl, scene])
 
   // Frame the camera so the carafe fits at every tilt it will reach.
@@ -223,19 +230,15 @@ function Carafe({ apiRef, wrapRef }) {
   return <primitive object={pivot} />
 }
 
-/** The carafe's own canvas. `visible` = render frames (it still answers pose() while hidden). */
-export default function CarafeScene({ apiRef, wrapRef, visible }) {
+/** The carafe, drawn into the shared canvas over `wrapRef`. `visible` = draw frames (it still answers pose()
+ *  while hidden). `onShown`: its first frames are on screen. */
+export default function CarafeScene({ apiRef, wrapRef, visible, onShown }) {
   return (
-    <Canvas
-      frameloop={visible ? 'always' : 'never'}
-      dpr={[1, 2]}
-      camera={{ fov: 30, near: 0.1, far: 80, position: [0, 0.7, 6.2] }}
-      gl={{ alpha: true, antialias: true, localClippingEnabled: true }}
-    >
+    <SceneView track={wrapRef} visible={visible} onReady={onShown} camera={{ fov: 30, near: 0.1, far: 80, position: [0, 0.7, 6.2] }}>
       <directionalLight position={[-2, 4, 3]} intensity={1.4} color="#fff1e6" />
       <hemisphereLight args={['#fff1ea', '#6b4a40', 0.4]} />
       <Carafe apiRef={apiRef} wrapRef={wrapRef} />
-    </Canvas>
+    </SceneView>
   )
 }
 
