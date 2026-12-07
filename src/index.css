@@ -10,18 +10,51 @@
   --color-black: #000000;
   --color-white: #FFFFFF;
 
+  /* Midfi placeholder greys (image/card stand-ins); replace once real assets exist */
+  --color-placeholder: #D9D9D9;
+  --color-placeholder-dark: #C9C9C9;
+
+  /* Case study (FitCheck) palette */
+  --color-fern: #5E7055; /* accent green (chips, back button, labels) */
+  --color-fern-bright: #2F8526; /* active section: vivid enough to stand out from grey, 4.66:1 on white */
+  --color-fern-pale: #DFEED7; /* stats card */
+  --color-fern-mist: #E2EEDB; /* sticky notes */
+  --color-muted: #707070; /* secondary copy, inactive headers */
+  --color-faint: #C9C9C9; /* sign-off line */
+
+  --shadow-soft: 0 4px 16px 1px rgb(0 0 0 / 0.14);
+
   --font-display: "Instrument Serif", ui-serif, Georgia, "Times New Roman", serif;
+  --font-reddit: "Reddit Sans", ui-sans-serif, system-ui, sans-serif; /* mock Reddit comment only */
+  --font-receipt: "Sometype Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* Play receipts */
+  --font-data: "Datatype", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* Play pour notes */
+  --font-kiosk: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; /* About page kiosk buttons */
   --font-mono: "Fragment Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-sans: var(--font-mono);
 
-  /* Type scale: display is 128px on desktop, fluid down to ~56px on mobile */
-  --text-display: clamp(3.5rem, 10vw, 8rem);
+  /* Fluid type scale (Instrument Serif). Values at a 1440px viewport match the wireframe.
+     Hero sizes are multiples of --hero-unit (see :root below) so they keep the 1440 proportions
+     at any size; body sizes scale gently. Max values only stop growth past ~2900px. */
+  --text-display: clamp(3.5rem, calc(var(--hero-unit) * 8.889), 16rem); /* 128px @1440 */
   --text-display--line-height: 0.95;
   --text-display--letter-spacing: -0.02em;
-  --text-h1: clamp(2.5rem, 6vw, 4.5rem);
+  --text-h1: clamp(2.5rem, 1.973rem + 2.25vw, 4.5rem); /* 40 → 72px */
   --text-h1--line-height: 1;
-  --text-h2: clamp(2rem, 4vw, 3rem);
+  --text-h2: clamp(2rem, 1.648rem + 1.5vw, 3rem); /* 32 → 48px */
   --text-h2--line-height: 1.1;
+  --text-title: clamp(1.5rem, 1.1rem + 1.28vw, 3rem); /* 36px @1440: project card titles */
+  --text-title--line-height: 1.25;
+  --text-intro: clamp(1.25rem, calc(var(--hero-unit) * 1.667), 3rem); /* 24px @1440: "welcome in," */
+  --text-intro--line-height: 1.35;
+  --text-lead: clamp(1.0625rem, 0.9rem + 0.39vw, 1.75rem); /* 20px @1440: serif body copy + nav */
+  --text-lead--line-height: 1.35;
+  /* Case study copy (sizes @1440 in comments) */
+  --text-case: clamp(1.0625rem, 1rem + 0.139vw, 1.3rem); /* 18px: body copy */
+  --text-case--line-height: 1.35;
+  --text-flow-title: clamp(1.625rem, 1.2rem + 0.9vw, 2.5rem); /* 32px: final product titles */
+  --text-flow-title--line-height: 1.15;
+  --text-flow: clamp(1.125rem, 0.75rem + 0.833vw, 1.875rem); /* 24px: final product descriptions */
+  --text-flow--line-height: 1.3;
   --text-body: 1rem;
   --text-body--line-height: 1.7;
   --text-label: 0.75rem;
@@ -30,7 +63,24 @@
 }
 
 @layer base {
+  :root {
+    /* 1vw, but capped by height so the hero still fits on short, very wide screens
+       (1.886svh keeps the mug at ≤ 55% of the viewport height). */
+    --hero-unit: min(1vw, 1.886svh);
+    /* Set from Nav's real height at runtime; fallback until it's measured. */
+    --header-h: 6rem;
+    /* Pastry nav: height of each pastry slot. The nav's rendered size is published at runtime
+       as --nav-w / --nav-box-h (fallbacks here) so the header can reserve its space. */
+    --nav-item-h: clamp(1.75rem, 1.1rem + 1.2vw, 2.5rem);
+    --nav-w: 10rem;
+    --nav-box-h: 4rem;
+    /* Case study reading column: 680px at 1440, growing a little on very wide screens. */
+    --cs-col: max(42.5rem, 36vw);
+  }
+
   html {
+    /* Reserve the scrollbar's space so locking scroll (drawing mode) doesn't shift the layout. */
+    scrollbar-gutter: stable;
     background: var(--color-white);
     color: var(--color-ink);
     font-family: var(--font-mono);
@@ -47,7 +97,78 @@
   }
 }
 
+/* Full-width page row; the side gutter scales with the viewport (70px @1440), min 16px. */
+/* The Play page's design unit: 1 Figma px (the frame is 1440 wide). Registered as a length so it is
+   resolved where it's declared (against the page's container) and inherited as a plain px value. */
+@property --u {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 1px;
+}
+
+@utility page-container {
+  width: 100%;
+  padding-inline: max(1rem, 4.86vw);
+}
+
 @layer components {
+  /* iOS Messages-style bubbles (Moonwake case study). The tail is two pseudo-elements: a bubble-coloured
+     corner and a page-coloured curve cut out of it. Assumes the white page behind. */
+  .imsg {
+    position: relative;
+    max-width: min(70%, 26rem);
+    border-radius: 18px;
+    padding: 0.45rem 0.85rem;
+    font-family: -apple-system, "SF Pro Text", system-ui, "Helvetica Neue", Arial, sans-serif;
+    font-size: 1rem;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+  .imsg::before,
+  .imsg::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    height: 20px;
+  }
+  .imsg-left {
+    align-self: flex-start;
+    background: #E9E9EB;
+    color: #000;
+  }
+  .imsg-left::before {
+    left: -7px;
+    width: 20px;
+    background: #E9E9EB;
+    border-bottom-right-radius: 16px 14px;
+  }
+  .imsg-left::after {
+    left: -26px;
+    width: 26px;
+    background: var(--color-white);
+    border-bottom-right-radius: 10px;
+  }
+  .imsg-right {
+    align-self: flex-end;
+    background: #455C7F;
+    color: #fff;
+  }
+  .imsg-right::before {
+    right: -7px;
+    width: 20px;
+    background: #455C7F;
+    border-bottom-left-radius: 16px 14px;
+  }
+  .imsg-right::after {
+    right: -26px;
+    width: 26px;
+    background: var(--color-white);
+    border-bottom-left-radius: 10px;
+  }
+  @media (max-width: 639px) {
+    .imsg { max-width: 82%; }
+  }
+
   .btn {
     @apply inline-block bg-terracotta text-white text-label uppercase px-5 py-3 transition-opacity hover:opacity-85;
   }

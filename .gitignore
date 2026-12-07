@@ -2,3 +2,12 @@ node_modules
 dist
 *.local
 .DS_Store
+
+# Environment files (secrets never go in the repo)
+.env*
+
+# Private reference files and videos
+reference/
+
+# Local editor / tool settings
+.claude/settings.local.json

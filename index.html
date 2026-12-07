@@ -4,15 +4,48 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Portfolio</title>
+    <!-- Intro: decided before anything paints. Every load of the home page (incl. refresh); other pages only on
+         the first load of a visit. src/intro/intro.js plays it (and replays it when "jackie ho" is clicked). -->
+    <script>
+      try {
+        var home = location.pathname === '/'
+        if (home || !sessionStorage.getItem('intro-seen')) document.documentElement.classList.add('intro')
+        sessionStorage.setItem('intro-seen', '1')
+        if (home) {
+          // Start fetching the home mug now, so it's on screen sooner as the swirl opens.
+          var pre = function (href, as) {
+            var l = document.createElement('link')
+            l.rel = 'preload'; l.href = href; l.as = as
+            if (as === 'fetch') l.crossOrigin = 'anonymous'
+            document.head.appendChild(l)
+          }
+          pre('/models/mug.glb', 'fetch')
+          pre('/images/latte-art1.JPG', 'image')
+        }
+      } catch (e) {
+        if (location.pathname === '/') document.documentElement.classList.add('intro')
+      }
+    </script>
+    <style>
+      #intro { display: none; }
+      html.intro { overflow: hidden; }
+      html.intro #intro {
+        display: block; position: fixed; inset: 0; z-index: 2147483000; cursor: default;
+        background: radial-gradient(circle farthest-corner at 50% 50%, #c98a47 0%, #b8722f 45%, #7a4219 100%);
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fragment+Mono&family=Instrument+Serif&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Datatype&family=Fragment+Mono&family=Instrument+Serif:ital@0;1&family=Inter:wght@600&family=Reddit+Sans:wght@300;400&family=Sometype+Mono:wght@600&display=swap"
       rel="stylesheet"
     />
   </head>
   <body>
+    <div id="intro" aria-hidden="true"></div>
     <div id="root"></div>
+    <!-- The intro: a plain script that runs right here, before the app bundle loads, so the swirl starts at once. -->
+    <script src="/intro.js"></script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
